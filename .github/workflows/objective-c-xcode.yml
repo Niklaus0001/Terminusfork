@@ -1,0 +1,46 @@
+name: Build unsigned Demo IPA
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+jobs:
+  build:
+    runs-on: macos-26          # use the newest image that ships Xcode 27
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Select Xcode with an iOS 27 SDK
+        run: |
+          ls /Applications | grep '^Xcode' || true
+          for p in /Applications/Xcode_27*.app; do
+            [ -d "$p" ] && sudo xcode-select -s "$p" && break
+          done
+          xcodebuild -version
+          xcodebuild -showsdks
+
+      - name: Build Demo (unsigned)
+        run: |
+          xcodebuild \
+            -project demo/Demo.xcodeproj \
+            -target Demo \
+            -configuration Release \
+            -sdk iphoneos \
+            ARCHS=arm64e ONLY_ACTIVE_ARCH=NO \
+            CONFIGURATION_BUILD_DIR="$PWD/out" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" DEVELOPMENT_TEAM="" \
+            build
+
+      - name: Package IPA
+        run: |
+          mkdir -p Payload
+          cp -R out/Demo.app Payload/
+          zip -qry "Demo-unsigned-${GITHUB_SHA::7}.ipa" Payload
+          ls -lh *.ipa
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Demo-unsigned-ipa
+          path: "*.ipa"
